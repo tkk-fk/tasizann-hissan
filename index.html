@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <title>たし算の筆算ステップ</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root{ --cell:96px }
+
+    *{ box-sizing:border-box }
+
+    body{
+      font-family:'BIZ UDPGothic',system-ui,-apple-system,'Hiragino Sans','Noto Sans CJK JP',Meiryo,sans-serif;
+      background:#f4f7fb;
+      margin:0;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:14px;
+      padding:16px;
+      touch-action:none;
+    }
+
+    h2{
+      margin:0;
+      color:#0f172a;
+      font-size:clamp(20px,3.8vw,28px);
+    }
+
+    /* タイトル＋ステップ表示 */
+    .title-row{
+      display:flex;
+      align-items:baseline;
+      justify-content:center;
+      gap:16px;
+    }
+    #step-hint{
+      font-size:clamp(14px,3vw,18px);
+      color:#4b5563;
+      min-height:1.2em;
+    }
+    @media (max-width:600px){
+      .title-row{
+        flex-direction:column;
+        gap:4px;
+      }
+    }
+
+    /* 結果表示 */
+    #result-text{
+      margin-top:8px;
+      font-size:clamp(16px,3vw,20px);
+      color:#111827;
+      min-height:1.4em;
+    }
+
+    /* ── 右側ツールバー ─────────────────────────────── */
+    .toolbar{
+      position:fixed;
+      right:max(env(safe-area-inset-right),10px);
+      top:clamp(64px,8vh,96px);
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+      background:transparent;
+      padding:0;
+      border:none;
+      box-shadow:none;
+      z-index:40;
+    }
+    .toolbar button{
+      width:112px;
+      padding:10px 12px;
+      font-size:16px;
+      border:none;
+      border-radius:10px;
+      cursor:pointer;
+      font-weight:700;
+    }
+    #stepButton{  background:#0f172a; color:#fff }
+    #undoButton{  background:#334155; color:#fff }
+    #drawButton{  background:#64748b; color:#fff }
+    #drawButton.active{ background:#dc3545; box-shadow:0 0 0 3px rgba(220,53,69,.15) }
+    #clearButton{ background:#fcd34d; color:#111 }
+    #resetButton{ background:#e2e8f0; color:#111 }
+
+    /* ── 盤面 ───────────────────────────────────────── */
+    #calculator-wrapper{
+      position:relative;
+      max-width:100vw;
+      overflow:hidden;
+    }
+
+    #hissan-display{
+      display:grid;
+      grid-auto-rows:auto;
+      gap:0;
+      background:#fff;
+      border:2px solid #0f172a;
+      border-radius:12px;
+      padding:10px;
+      box-shadow:0 10px 30px rgba(0,0,0,.08);
+    }
+
+    .cell{
+      width:var(--cell);
+      height:var(--cell);
+      border:1px solid #e2e8f0;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:clamp(24px, calc(var(--cell)*0.44), 56px);
+      color:#0f172a;
+      position:relative;
+      transition:background-color .15s, border-color .15s;
+    }
+
+    .cell.calculating{
+      background:#fff8c4;
+      border-color:#f7d777;
+    }
+
+    .carry-cell{
+      font-size:clamp(16px, calc(var(--cell)*0.3), 32px);
+      color:#6b7280;
+      align-items:flex-start;
+      padding-top:4px;
+    }
+
+    .add1-cell,
+    .add2-cell,
+    .result-cell{
+      font-weight:700;
+    }
+
+    .result-top{
+      border-top:2px solid #0f172a;
+    }
+
+    /* 手書きレイヤー */
+    #drawingCanvas{
+      position:absolute;
+      inset:0;
+      pointer-events:none;
+      touch-action:none;
+    }
+
+    /* ── キーパッド ─────────────────────── */
+    #keypad{
+      position:fixed;
+      left:0;
+      right:0;
+      bottom:0;
+      transform:translateY(100%);
+      transition:transform .2s ease;
+      z-index:30;
+    }
+    #keypad.show{ transform:translateY(0) }
+    @media (max-width: 900px){
+      #keypad{
+        left:0;
+        right:140px;          /* ツールバー（約112px）＋余白ぶん */
+      }
+    }
+    .kp-inner{
+      background:#111827;
+      color:#fff;
+      border-top-left-radius:16px;
+      border-top-right-radius:16px;
+      padding:12px 12px 16px;
+      box-shadow:0 -12px 32px rgba(0,0,0,.35);
+    }
+    .kp-title{
+      font-size:14px;
+      opacity:.85;
+      margin-bottom:4px;
+    }
+    .kp-display{
+      font-size:24px;
+      letter-spacing:3px;
+      background:#fff;
+      color:#111;
+      padding:10px 12px;
+      border-radius:10px;
+      text-align:right;
+      margin-bottom:8px;
+      border:1px solid #e5e7eb;
+    }
+    .kp-grid{
+      display:grid;
+      grid-template-columns:repeat(3,1fr);
+      gap:8px;
+    }
+    .kp-btn{
+      background:#374151;
+      color:#fff;
+      border:none;
+      border-radius:12px;
+      padding:14px 0;
+      font-size:22px;
+      font-weight:800;
+    }
+    .kp-btn.op{ background:#f97316; color:#111 }
+    .kp-btn.wide{ grid-column:span 2 }
+    .kp-btn.ok{ background:#10b981 }
+    .kp-btn.fn{ background:#4b5563 }
+
+    @media (max-width:600px){
+      .toolbar{ padding:6px 8px }
+      .toolbar button{ padding:8px 10px; font-size:15px }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- タイトル＋現在のステップ表示 -->
+  <div class="title-row">
+    <h2>たし算の筆算</h2>
+    <div id="step-hint"></div>
+  </div>
+
+  <div class="toolbar">
+    <button id="stepButton">▶️ つぎへ</button>
+    <button id="undoButton">⏮ もどす</button>
+    <button id="drawButton">✏️ かく</button>
+    <button id="clearButton">けす</button>
+    <button id="resetButton">リセット</button>
+  </div>
+
+  <div id="calculator-wrapper">
+    <div id="hissan-display"></div>
+    <canvas id="drawingCanvas"></canvas>
+  </div>
+
+  <!-- 結果表示 -->
+  <div id="result-text"></div>
+
+  <!-- 式入力キーパッド -->
+  <div id="keypad">
+    <div class="kp-inner">
+      <div class="kp-title" id="kp-title">問題を入力（例：586＋47）</div>
+      <div class="kp-display" id="kp-display"></div>
+      <div class="kp-grid">
+        <button class="kp-btn">1</button>
+        <button class="kp-btn">2</button>
+        <button class="kp-btn">3</button>
+        <button class="kp-btn">4</button>
+        <button class="kp-btn">5</button>
+        <button class="kp-btn">6</button>
+        <button class="kp-btn">7</button>
+        <button class="kp-btn">8</button>
+        <button class="kp-btn">9</button>
+        <button class="kp-btn op">＋</button>
+        <button class="kp-btn">0</button>
+        <button class="kp-btn fn">⌫</button>
+        <button class="kp-btn wide fn">C</button>
+        <button class="kp-btn wide ok">計算</button>
+        <button class="kp-btn wide fn" id="kp-cancel">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ========= ユーティリティ =========
+    const el  = (s) => document.querySelector(s);
+    const els = (s) => Array.from(document.querySelectorAll(s));
+    const make = (tag, cls) => {
+      const x = document.createElement(tag);
+      if (cls) x.className = cls;
+      return x;
+    };
+    const backspaceOne = (str) => {
+      const a = Array.from(str || '');
+      a.pop();
+      return a.join('');
+    };
+
+    function setStepHint(label){
+      const e = document.getElementById('step-hint');
+      if(!e) return;
+      e.textContent = label ? `ステップ：${label}` : '';
+    }
+
+    function setResultText(text){
+      const e = document.getElementById('result-text');
+      if(!e) return;
+      e.textContent = text || '';
+    }
+
+    function toZenkakuNum(value){
+      return String(value).replace(/[0-9]/g, d =>
+        String.fromCharCode(d.charCodeAt(0) + 0xFEE0)
+      );
+    }
+
+    function showFinalResult(){
+      if(!Number.isInteger(curA) || !Number.isInteger(curB)) return;
+      const sum = curA + curB;
+      const text =
+        `${toZenkakuNum(curA)}＋${toZenkakuNum(curB)}＝${toZenkakuNum(sum)}`;
+      setResultText(text);
+    }
+
+    // ========= 問題の状態 =========
+    let curA = null;   // 上の数
+    let curB = null;   // 下の数
+
+    let cols       = 4;
+    let rowCount   = 4;
+    let digitStartA = 1;
+    let digitStartB = 1;
+    let resStartCol = 0;
+
+    let colData  = [];   // 1列ごとの情報
+    let stepList = [];   // ステップ一覧
+    let stepIndex = -1;
+    let history  = [];
+    let idsAll   = [];
+
+    const hissan = document.getElementById('hissan-display');
+    const canvas = document.getElementById('drawingCanvas');
+    const ctx    = canvas.getContext('2d');
+    let isDrawingMode = false;
+    let isDrawing     = false;
+
+    function setText(id, v){
+      const e=document.getElementById(id);
+      if(!e) return;
+      e.textContent = (v===null||v===undefined)? '' : String(v);
+    }
+    function getText(id){
+      const e=document.getElementById(id);
+      return e ? e.textContent : '';
+    }
+
+    // ========= 計算データ（各桁の情報） =========
+    function computeAdditionData(){
+      colData = [];
+      if(!Number.isInteger(curA) || !Number.isInteger(curB)) return;
+
+      const digitsA = String(curA).split('').map(d=>parseInt(d,10));
+      const digitsB = String(curB).split('').map(d=>parseInt(d,10));
+      const maxLen  = Math.max(digitsA.length, digitsB.length);
+      cols          = maxLen + 1;
+
+      digitStartA   = cols - digitsA.length;
+      digitStartB   = cols - digitsB.length;
+
+      const aFull = new Array(cols).fill(0);
+      const bFull = new Array(cols).fill(0);
+      for(let i=0;i<digitsA.length;i++){
+        aFull[digitStartA + i] = digitsA[i];
+      }
+      for(let i=0;i<digitsB.length;i++){
+        bFull[digitStartB + i] = digitsB[i];
+      }
+
+      const sum = curA + curB;
+      const sumStr = String(sum);
+      resStartCol = cols - sumStr.length;
+
+      let carry = 0;
+      for(let col=cols-1; col>=0; col--){
+        const aDigit  = aFull[col];
+        const bDigit  = bFull[col];
+        const carryIn = carry;
+        const s       = aDigit + bDigit + carryIn;
+        const resDigit= s % 10;
+        carry         = Math.floor(s/10);
+        const carryOut= carry;
+        colData[col]  = { col, aDigit, bDigit, carryIn, resDigit, carryOut };
+      }
+    }
+
+    // ========= 盤面生成 =========
+    function buildBoard(hasProblem){
+      hissan.style.gridTemplateColumns = `repeat(${cols}, var(--cell))`;
+      hissan.innerHTML='';
+      idsAll=[];
+      rowCount = 4;
+
+      // 0行目：くり上がり
+      for(let c=0;c<cols;c++){
+        const cell = make('div','cell carry-cell');
+        cell.id = `carry-c${c}`;
+        hissan.appendChild(cell);
+        idsAll.push(cell.id);
+      }
+
+      // 1行目：上の数
+      for(let c=0;c<cols;c++){
+        const cell = make('div','cell add1-cell');
+        cell.id = `a1-c${c}`;
+        hissan.appendChild(cell);
+        idsAll.push(cell.id);
+      }
+
+      // 2行目：下の数（＋）
+      for(let c=0;c<cols;c++){
+        const cell = make('div','cell add2-cell');
+        cell.id = `a2-c${c}`;
+        hissan.appendChild(cell);
+        idsAll.push(cell.id);
+      }
+
+      // 3行目：答え
+      for(let c=0;c<cols;c++){
+        const cell = make('div','cell result-cell result-top');
+        cell.id = `res-c${c}`;
+        hissan.appendChild(cell);
+        idsAll.push(cell.id);
+      }
+
+      if(!hasProblem || !Number.isInteger(curA) || !Number.isInteger(curB)) return;
+
+      const sA = String(curA);
+      const sB = String(curB);
+
+      // 上の数（右寄せ）
+      for(let i=0;i<sA.length;i++){
+        const col = cols - sA.length + i;
+        setText(`a1-c${col}`, sA[i]);
+      }
+
+      // 下の数（右寄せ）
+      const startB = cols - sB.length;
+      for(let i=0;i<sB.length;i++){
+        const col = startB + i;
+        setText(`a2-c${col}`, sB[i]);
+      }
+      const plusCol = startB - 1;
+      if(plusCol >= 0){
+        setText(`a2-c${plusCol}`, '＋');
+      }
+    }
+
+    // ========= レイアウト調整 & 手書き =========
+    function autoFitCell(){
+      const vw=Math.min(window.innerWidth||0,document.documentElement.clientWidth||0)||window.innerWidth;
+      const vh=Math.min(window.innerHeight||0,document.documentElement.clientHeight||0)||window.innerHeight;
+      const toolbarH=document.querySelector('.toolbar')?.getBoundingClientRect().height||0;
+
+      const availW=Math.max(240,vw-24);
+      const availH=Math.max(240,vh-toolbarH-24);
+
+      const cellW=Math.floor(availW/Math.max(3,cols||4));
+      const cellH=Math.floor(availH/Math.max(4,rowCount||4));
+      let cell=Math.min(96,cellW,cellH);
+      if(!cell||cell<32) cell=32;
+      document.documentElement.style.setProperty('--cell',cell+'px');
+    }
+
+    function resizeCanvas(){
+      canvas.width=hissan.offsetWidth;
+      canvas.height=hissan.offsetHeight;
+      ctx.strokeStyle='rgba(255,0,0,.7)';
+      ctx.lineWidth=3;
+      ctx.lineCap='round';
+      ctx.lineJoin='round';
+    }
+
+    function coords(e){
+      const r=canvas.getBoundingClientRect();
+      let x,y;
+      if(e.touches){
+        x=e.touches[0].clientX-r.left;
+        y=e.touches[0].clientY-r.top;
+      }else{
+        x=e.clientX-r.left;
+        y=e.clientY-r.top;
+      }
+      return [x,y];
+    }
+
+    function eMouse(e){
+      if(!isDrawingMode) return;
+      if(e.type==='mousedown'){
+        isDrawing=true;
+        const [x,y]=coords(e);
+        ctx.beginPath();
+        ctx.moveTo(x,y);
+      }else if(e.type==='mousemove'){
+        if(!isDrawing) return;
+        e.preventDefault();
+        const [x,y]=coords(e);
+        ctx.lineTo(x,y);
+        ctx.stroke();
+      }else{
+        if(!isDrawing) return;
+        ctx.closePath();
+        isDrawing=false;
+      }
+    }
+
+    function eTouch(e){
+      if(!isDrawingMode) return;
+      const t=e.type;
+      if(t==='touchstart'){
+        isDrawing=true;
+        const [x,y]=coords(e);
+        ctx.beginPath();
+        ctx.moveTo(x,y);
+      }else if(t==='touchmove'){
+        if(!isDrawing) return;
+        e.preventDefault();
+        const [x,y]=coords(e);
+        ctx.lineTo(x,y);
+        ctx.stroke();
+      }else{
+        if(!isDrawing) return;
+        ctx.closePath();
+        isDrawing=false;
+      }
+    }
+
+    // ========= ハイライト & Undo =========
+    function clearHighlights(){
+      hissan.querySelectorAll('.cell.calculating').forEach(e=>e.classList.remove('calculating'));
+    }
+
+    function highlightIds(ids){
+      clearHighlights();
+      ids.forEach(id=>{
+        const e=document.getElementById(id);
+        if(e) e.classList.add('calculating');
+      });
+    }
+
+    function pushSnapshot(){
+      const snap={
+        stepIndex,
+        texts:{},
+        hl:[],
+        stepBtn:el('#stepButton').textContent,
+        stepHint:el('#step-hint').textContent,
+        result:el('#result-text').textContent
+      };
+      idsAll.forEach(id=>snap.texts[id]=getText(id));
+      snap.hl=[...hissan.querySelectorAll('.cell.calculating')].map(e=>e.id).filter(Boolean);
+      history.push(JSON.stringify(snap));
+      el('#undoButton').disabled = history.length===0;
+    }
+
+    function undo(){
+      const raw=history.pop();
+      if(!raw) return;
+      const s=JSON.parse(raw);
+      stepIndex=s.stepIndex;
+      idsAll.forEach(id=>setText(id,s.texts[id]));
+      clearHighlights();
+      s.hl.forEach(id=>{
+        const e=document.getElementById(id);
+        if(e) e.classList.add('calculating');
+      });
+      el('#stepButton').textContent=s.stepBtn;
+      setStepHint(s.stepHint || '');
+      setResultText(s.result || '');
+      el('#undoButton').disabled = history.length===0;
+    }
+
+    // ========= ステップごとの処理 =========
+    function stepHighlightColumn(col){
+      const ids=[
+        `a1-c${col}`,
+        `a2-c${col}`,
+        `carry-c${col}`
+      ];
+      highlightIds(ids);
+      setStepHint('たす');
+    }
+
+    function stepHighlightResult(col){
+      highlightIds([`res-c${col}`]);
+      setStepHint('こたえ');
+    }
+
+    function stepWriteResult(col){
+      if(!Number.isInteger(curA) || !Number.isInteger(curB)) return;
+      const sum    = curA + curB;
+      const sumStr = String(sum);
+      const start  = cols - sumStr.length;
+      if(col < start) return;
+      const idx    = col - start;
+      const digit  = sumStr[idx];
+      setText(`res-c${col}`, digit);
+    }
+
+    function stepWriteCarry(col){
+      const info = colData[col];
+      if(!info || info.carryOut<=0) return;
+      const targetCol = col - 1;
+      if(targetCol < 0) return;
+      setText(`carry-c${targetCol}`, info.carryOut);
+      highlightIds([`carry-c${targetCol}`]);
+      setStepHint('くり上がり');
+    }
+
+    // ステップの一覧を組み立て
+    function buildSteps(){
+      stepList=[];
+      if(!colData.length || !Number.isInteger(curA) || !Number.isInteger(curB)) return;
+
+      const sum    = curA + curB;
+      const sumStr = String(sum);
+      resStartCol  = cols - sumStr.length;
+
+      for(let col=cols-1; col>=resStartCol; col--){
+        // 1. 桁の数字をたす
+        stepList.push({kind:'hlCol', col});
+        // 2. 答えのマスをハイライト
+        stepList.push({kind:'hlResult', col});
+        // 3. 答えを書く
+        stepList.push({kind:'writeResult', col});
+
+        const info = colData[col];
+        if(info && info.carryOut>0 && col>resStartCol){
+          // 4. くり上がりを書く（左の列）
+          stepList.push({kind:'writeCarry', col});
+        }
+      }
+      stepList.push({kind:'done'});
+    }
+
+    function applyStep(s){
+      if(!s) return;
+      switch(s.kind){
+        case 'hlCol':
+          stepHighlightColumn(s.col);
+          break;
+        case 'hlResult':
+          stepHighlightResult(s.col);
+          break;
+        case 'writeResult':
+          stepWriteResult(s.col);
+          break;
+        case 'writeCarry':
+          stepWriteCarry(s.col);
+          break;
+        case 'done':
+          clearHighlights();
+          el('#stepButton').textContent='リセット';
+          setStepHint('');
+          showFinalResult();
+          break;
+      }
+    }
+
+    // ========= 全体リセット & 1ステップ進める =========
+    function resetAll(){
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      isDrawingMode=false;
+      el('#drawButton').classList.remove('active');
+      canvas.style.pointerEvents='none';
+
+      if(Number.isInteger(curA) && Number.isInteger(curB)){
+        computeAdditionData();
+        buildBoard(true);
+        buildSteps();
+      }else{
+        cols = 4;
+        digitStartA = 1;
+        digitStartB = 1;
+        resStartCol = 0;
+        colData=[];
+        buildBoard(false);
+        stepList=[];
+      }
+
+      autoFitCell();
+      resizeCanvas();
+
+      stepIndex=-1;
+      history.length=0;
+      clearHighlights();
+      el('#stepButton').textContent='▶️ つぎへ';
+      el('#undoButton').disabled=true;
+      setStepHint('');
+      setResultText('');
+    }
+
+    function doStep(){
+      if(!Number.isInteger(curA) || !Number.isInteger(curB)){
+        openKeypad();
+        return;
+      }
+      if(!stepList.length){
+        computeAdditionData();
+        buildBoard(true);
+        buildSteps();
+        autoFitCell();
+        resizeCanvas();
+      }
+
+      if(stepIndex>=stepList.length-1){
+        resetAll();
+        return;
+      }
+
+      if(stepIndex===-1){
+        stepIndex=0;
+        applyStep(stepList[0]);
+        return;
+      }
+
+      pushSnapshot();
+      stepIndex++;
+      applyStep(stepList[stepIndex]);
+    }
+
+    // ========= キーパッド =========
+    let kpValue='';
+
+    function openKeypad(){
+      kpValue = (Number.isInteger(curA) && Number.isInteger(curB))
+        ? `${curA}＋${curB}`
+        : '';
+      el('#kp-title').textContent='問題を入力（例：586＋47）';
+      el('#kp-display').textContent=kpValue;
+      el('#keypad').classList.add('show');
+    }
+    function closeKeypad(){
+      el('#keypad').classList.remove('show');
+    }
+
+    function parseExpr(expr){
+      const s=String(expr||'').replace(/\s+/g,'');
+      if(!s) return null;
+      const m=s.match(/[＋+]/);
+      if(!m) return null;
+      const a=s.slice(0,m.index);
+      const b=s.slice(m.index+m[0].length);
+      if(!a||!b) return null;
+      const ai=parseInt(a,10);
+      const bi=parseInt(b,10);
+      if(!Number.isFinite(ai)||!Number.isFinite(bi)) return null;
+      return [ai,bi];
+    }
+
+    function shakeDisplay(){
+      const d=el('#kp-display');
+      d.style.transform='translateX(0)';
+      d.animate(
+        [
+          {transform:'translateX(0)'},
+          {transform:'translateX(-8px)'},
+          {transform:'translateX(8px)'},
+          {transform:'translateX(0)'}
+        ],
+        {duration:180}
+      );
+    }
+
+    // ========= イベント登録 =========
+    window.addEventListener('load',()=>{
+      cols=4;
+      rowCount=4;
+      buildBoard(false);
+      autoFitCell();
+      resizeCanvas();
+    });
+    window.addEventListener('resize',()=>{
+      autoFitCell();
+      resizeCanvas();
+    });
+    window.addEventListener('orientationchange',()=>{
+      setTimeout(()=>{ autoFitCell(); resizeCanvas(); },200);
+    });
+
+    el('#drawButton').addEventListener('click',()=>{
+      isDrawingMode=!isDrawingMode;
+      el('#drawButton').classList.toggle('active',isDrawingMode);
+      canvas.style.pointerEvents = isDrawingMode? 'auto':'none';
+    });
+    el('#clearButton').addEventListener('click',()=>{
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+    });
+
+    ['mousedown','mousemove','mouseup','mouseout'].forEach(ev=>{
+      canvas.addEventListener(ev,eMouse,{passive:false});
+    });
+    ['touchstart','touchmove','touchend','touchcancel'].forEach(ev=>{
+      canvas.addEventListener(ev,eTouch,{passive:false});
+    });
+
+    el('#stepButton').addEventListener('click',doStep);
+    el('#undoButton').addEventListener('click',undo);
+    el('#resetButton').addEventListener('click',resetAll);
+
+    // 盤面タップでキーパッド表示
+    document.addEventListener('click',e=>{
+      if(isDrawingMode) return;
+      if(e.target.closest('.toolbar') || e.target.closest('#keypad')) return;
+      if(e.target.closest('#calculator-wrapper')) openKeypad();
+    });
+
+    el('#keypad').addEventListener('click',e=>{
+      const b=e.target.closest('.kp-btn');
+      if(!b) return;
+      const t=b.textContent.trim();
+
+      if(t==='計算'){
+        const normalized = kpValue.replace(/\uFE0F/g,'').replace(/[＋+]/,'＋');
+        const parsed = parseExpr(normalized);
+        if(!parsed){ shakeDisplay(); return; }
+        const [a,bAdd] = parsed;
+        if(a<0 || a>9999 || bAdd<0 || bAdd>9999){
+          shakeDisplay();
+          return;
+        }
+
+        curA = a;
+        curB = bAdd;
+        resetAll();
+        closeKeypad();
+        return;
+      }
+
+      if(t==='キャンセル'){
+        closeKeypad();
+        return;
+      }
+
+      if(t==='C'){
+        kpValue='';
+        el('#kp-display').textContent='';
+        return;
+      }
+
+      if(t==='⌫'){
+        kpValue = backspaceOne(kpValue);
+        el('#kp-display').textContent = kpValue;
+        return;
+      }
+
+      if(/[＋+]/.test(t)){
+        if(!kpValue || /[＋+]/.test(kpValue)) return;
+        kpValue += '＋';
+        el('#kp-display').textContent = kpValue;
+        return;
+      }
+
+      if(/^[0-9]$/.test(t)){
+        const m = kpValue.match(/[＋+]/);
+        if(!m){
+          const leftLen = (kpValue.match(/\d/g)||[]).length;
+          if(leftLen>=4) return;  // 左側は4桁まで
+          kpValue += t;
+        }else{
+          const idx   = m.index + m[0].length;
+          const right = kpValue.slice(idx);
+          const rightLen=(right.match(/\d/g)||[]).length;
+          if(rightLen>=4) return; // 右側も4桁まで
+          kpValue += t;
+        }
+        el('#kp-display').textContent = kpValue;
+        return;
+      }
+    });
+
+    el('#kp-cancel').addEventListener('click',()=>{ closeKeypad(); });
+  </script>
+</body>
+</html>
