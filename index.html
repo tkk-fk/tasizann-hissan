@@ -60,19 +60,17 @@
       min-height:1.4em;
     }
 
-    /* ── 右側ツールバー ─────────────────────────────── */
+    /* ── ボタン群（盤面の下に表示） ───────────────── */
     .toolbar{
-      position:fixed;
-      right:max(env(safe-area-inset-right),10px);
-      top:clamp(64px,8vh,96px);
+      margin-top:16px;
       display:flex;
-      flex-direction:column;
+      justify-content:center;
+      flex-wrap:wrap;
       gap:8px;
       background:transparent;
       padding:0;
       border:none;
       box-shadow:none;
-      z-index:40;
     }
     .toolbar button{
       width:112px;
@@ -89,6 +87,11 @@
     #drawButton.active{ background:#dc3545; box-shadow:0 0 0 3px rgba(220,53,69,.15) }
     #clearButton{ background:#fcd34d; color:#111 }
     #resetButton{ background:#e2e8f0; color:#111 }
+
+    @media (max-width:600px){
+      .toolbar{ padding:6px 8px }
+      .toolbar button{ padding:8px 10px; font-size:15px }
+    }
 
     /* ── 盤面 ───────────────────────────────────────── */
     #calculator-wrapper{
@@ -162,12 +165,7 @@
       z-index:30;
     }
     #keypad.show{ transform:translateY(0) }
-    @media (max-width: 900px){
-      #keypad{
-        left:0;
-        right:140px;          /* ツールバー（約112px）＋余白ぶん */
-      }
-    }
+
     .kp-inner{
       background:#111827;
       color:#fff;
@@ -210,11 +208,6 @@
     .kp-btn.wide{ grid-column:span 2 }
     .kp-btn.ok{ background:#10b981 }
     .kp-btn.fn{ background:#4b5563 }
-
-    @media (max-width:600px){
-      .toolbar{ padding:6px 8px }
-      .toolbar button{ padding:8px 10px; font-size:15px }
-    }
   </style>
 </head>
 
@@ -225,17 +218,19 @@
     <div id="step-hint"></div>
   </div>
 
+  <!-- 盤面 -->
+  <div id="calculator-wrapper">
+    <div id="hissan-display"></div>
+    <canvas id="drawingCanvas"></canvas>
+  </div>
+
+  <!-- ボタン群（盤面の下） -->
   <div class="toolbar">
     <button id="stepButton">▶️ つぎへ</button>
     <button id="undoButton">⏮ もどす</button>
     <button id="drawButton">✏️ かく</button>
     <button id="clearButton">けす</button>
     <button id="resetButton">リセット</button>
-  </div>
-
-  <div id="calculator-wrapper">
-    <div id="hissan-display"></div>
-    <canvas id="drawingCanvas"></canvas>
   </div>
 
   <!-- 結果表示 -->
